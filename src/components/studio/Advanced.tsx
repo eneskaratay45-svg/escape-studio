@@ -1,4 +1,4 @@
-﻿import {defaults,limits,type PhysicsSettings} from '../../engine/physics';
+import {defaults,limits,type PhysicsSettings} from '../../engine/physics';
 import {defaultAudio,type AudioSettings} from '../../engine/media';
 import {defaultVisual,type VisualSettings} from '../../engine/renderer/themes';
 import {Numeric,Select,Toggle,Group} from './Fields';
@@ -15,6 +15,11 @@ export function parseSetup(value:unknown):Setup{
  if(![720,1080,1440,2160].includes(complete.width)||![30,60].includes(complete.fps)||![1,3,5,10].includes(complete.batch))throw Error('Geçersiz çıktı ayarları.');
  for(const key of ['background','ring','ball','light'] as const)if(!/^#[0-9a-f]{6}$/i.test(complete.visual[key]))throw Error('Renk değeri geçersiz.');
  if(!Number.isInteger(complete.visual.theme)||complete.visual.theme<0||complete.visual.theme>9)throw Error('Tema bulunamadı.');
+ for(const value of [complete.visual.bloom,complete.visual.glow,complete.visual.trail,complete.visual.particles,complete.audio.volume,complete.audio.occlusion,complete.audio.reverb,complete.audio.collision,complete.audio.breaking]){
+   if(!Number.isFinite(value)||value<0||value>1)throw Error('Efekt yoğunluğu 0 ile 1 arasında olmalıdır.');
+ }
+ if(![12,16,20].includes(complete.quality)||!['loop','crossfade','shorten','silence'].includes(complete.audio.ending))throw Error('Render veya müzik ayarı geçersiz.');
+ if(!Number.isFinite(complete.audio.start)||!Number.isFinite(complete.audio.end)||complete.audio.start<0||complete.audio.end<0||(complete.audio.end>0&&complete.audio.end-complete.audio.start<.05))throw Error('Müzik aralığı geçersiz.');
  return complete;
 }
 export function Advanced({s,update,musicDuration}:{s:Setup;update:(s:Setup)=>void;musicDuration:number}){

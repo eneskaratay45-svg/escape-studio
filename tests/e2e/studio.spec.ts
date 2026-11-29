@@ -76,7 +76,7 @@ test('müzikten çift kanallı dikey MP4 indirme', async ({page}) => {
   expect(await mp4.failure()).toBeNull()
   if (process.env.STUDIO_TEST_OUTPUT) await mp4.saveAs(process.env.STUDIO_TEST_OUTPUT)
   await page.getByRole('button',{name:'Videoyu izle'}).click()
-  await expect.poll(()=>page.locator('video').evaluate(v=>[v.videoWidth,v.videoHeight])).toEqual([1080,1920])
+  await expect.poll(()=>page.locator('video').evaluate(v=>v instanceof HTMLVideoElement?[v.videoWidth,v.videoHeight]:[])).toEqual([1080,1920])
 })
 
 test('oynatma, yeniden başlatma, iptal ve kayıt', async ({page}) => {

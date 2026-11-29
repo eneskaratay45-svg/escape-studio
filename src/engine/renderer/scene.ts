@@ -1,4 +1,4 @@
-﻿import {ringAngle,sample,type Timeline} from '../physics';
+import {ringAngle,sample,type Timeline} from '../physics';
 import {type VisualSettings} from './themes';
 
 type Surface=HTMLCanvasElement|OffscreenCanvas;
@@ -92,7 +92,7 @@ export function drawScene(canvas:Surface,tl:Timeline,t:number,v:VisualSettings,e
  }
  ctx.globalAlpha=1;
  if(gpu){const {gl,uniforms:u}=gpu;gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform4f(u.view,cx,cy,scale,0);gl.uniform2f(u.size,w,h);gl.uniform3fv(u.base,rgb(v.ring));gl.uniform3fv(u.light,rgb(v.light));gl.uniform1f(u.rainbow,Number(v.theme===6));gl.uniform1f(u.energy,v.beat?energy:0);gl.bindBuffer(gl.ARRAY_BUFFER,gpu.buffer);gl.bufferData(gl.ARRAY_BUFFER,gpu.data.subarray(0,n*6),gl.DYNAMIC_DRAW);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,(gpu.segments+1)*2,n);ctx.drawImage(gpu.surface,0,0);}
- const radius=Math.max(w*.006,tl.ballRadius*scale);
+ const radius=Math.max(w*.011,tl.ballRadius*scale);
  if(v.trail&&t>0){for(let i=12;i>0;i--){const prev=sample(tl,Math.max(0,t-i*.012*v.trail));ctx.globalAlpha=(1-i/13)*.36;bead(ctx,cx+prev.x*scale,cy+prev.y*scale,radius*(1-i/16),v.ball);}ctx.globalAlpha=1;}
  const escaped=tl.escapeTime!==null&&t>=tl.escapeTime;
  if(v.particles>0){

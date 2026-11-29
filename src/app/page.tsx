@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {Activity, AudioLines,Check,ChevronDown,CircleHelp,Clapperboard,Clock3,Download,Expand,FileAudio,Film,FolderOpen,HardDrive,Image as ImageIcon,Layers3,LoaderCircle,MonitorPlay,Music2,Orbit,Pause,Play,Plus,RotateCcw,Save,Settings2,Shuffle,SlidersHorizontal,Sparkles,Upload,Volume2,VolumeX,WandSparkles,X} from 'lucide-react';
 import {defaults,presets,sample,type Timeline} from '../engine/physics';
@@ -8,11 +8,12 @@ import {drawScene,releaseScene} from '../engine/renderer/scene';
 import {selectTheme,themes} from '../engine/renderer/themes';
 import {saveProject,listProjects,removeProject,readSettings,downloadSettings,downloadBlob,type Project} from '../lib/projects';
 import {zipVideos} from '../lib/batch';
-import {Advanced,initialSetup,parseSetup,type Setup} from '../components/studio/Advanced';
+import {Advanced,parseSetup,type Setup} from '../components/studio/Advanced';
 import {Select,Toggle} from '../components/studio/Fields';
 import {ThemePicker} from '../components/studio/Appearance';
 import {clock,TimelinePanel} from '../components/studio/Timeline';
 
+import {useSettings} from '../stores/settings';
 const sizes=[720,1080,1440,2160];
 const height=(width:number)=>Math.round(width*16/9);
 const scoreFor=(track:Timeline)=>({duration:track.duration,occlusion:(t:number)=>sample(track,t).occlusion,breaks:track.events.filter(e=>e.type==='break').map(e=>e.time),collisions:track.events.filter(e=>e.type==='bounce').map(e=>e.time)});
@@ -21,7 +22,8 @@ function variation(s:Setup):Setup {const a=crypto.getRandomValues(new Uint32Arra
 const blankProgress={stage:'',frames:0,total:0,fps:0,elapsed:0,eta:0,percent:0};
 type Result={name:string;blob:Blob;url:string};
 export default function Studio(){
- const [s,setS]=useState<Setup>(initialSetup),[pro,setPro]=useState(false),[music,setMusic]=useState<Music|null>(null),[track,setTrack]=useState<Timeline|null>(null);
+ const {settings:s,setSettings:setS}=useSettings();
+ const [pro,setPro]=useState(false),[music,setMusic]=useState<Music|null>(null),[track,setTrack]=useState<Timeline|null>(null);
  const [busy,setBusy]=useState(''),[rendering,setRendering]=useState(false),[working,setWorking]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[drag,setDrag]=useState(false);
  const [playing,setPlaying]=useState(false),[time,setTime]=useState(0),[muted,setMuted]=useState(false),[progress,setProgress]=useState(blankProgress),[results,setResults]=useState<Result[]>([]);
  const [dialog,setDialog]=useState(''),[projects,setProjects]=useState<Project[]>([]),[name,setName]=useState('İsimsiz proje'),[storeMusic,setStoreMusic]=useState(false),[storeVideo,setStoreVideo]=useState(false);
@@ -33,7 +35,7 @@ export default function Studio(){
  const actualPhysics=useMemo(()=>{const span=music?Math.max(.1,(s.audio.end||music.buffer.duration)-s.audio.start):60;return {...s.physics,bpm:music?.analysis.bpm||s.physics.bpm,targetDuration:s.autoDuration?Math.min(120,Math.max(1,span)):music&&s.audio.ending==='shorten'?Math.min(s.physics.targetDuration,span):s.physics.targetDuration};},[s.physics,s.autoDuration,s.audio.start,s.audio.end,s.audio.ending,music]);
  function stop(){version.current++;player.current?.stop();player.current=null;setPlaying(false);}
  function seek(t:number){stop();pos.current=t;setTime(t);}
- function update(next:Setup){stop();setS(next);setPresetName('');}
+ function update(next:Setup){if(music && (next.audio.end||music.buffer.duration)-next.audio.start<.05){setError('Seçilen müzik aralığı en az 0,05 saniye olmalıdır.');return;}stop();setS(next);setPresetName('');}
  useEffect(()=>{const ctl=new AbortController();setWorking(true);setTrack(null);setError('');seek(0);
  buildTimeline(actualPhysics,ctl.signal).then(next=>{if(ctl.signal.aborted)return;setTrack(next);setWorking(false);if(next.escapeTime===null)setError('Bu ayarlarda top süre sınırı içinde kurtulamadı. Bir varyasyon veya farklı fizik ayarları deneyin.');}).catch(e=>{if(!ctl.signal.aborted){setWorking(false);setError(formatError(e));}});return()=>ctl.abort();},[actualPhysics]);
  useEffect(()=>{let current=true;setCaps(null);Promise.all([probeCodecs(s.width,height(s.width),s.fps,s.quality*1e6),probeCodecs(2160,3840,s.fps,s.quality*1e6)]).then(([c,k])=>{if(current){setCaps(c);setFourK(k.video&&k.audio);}}).catch(()=>{if(current){setCaps({audio:false,video:false});setFourK(false);}});return()=>{current=false;};},[s.width,s.fps,s.quality]);
