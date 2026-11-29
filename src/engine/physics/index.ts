@@ -7,7 +7,7 @@ export interface PhysicsSettings {
 }
 export const defaults: PhysicsSettings = {
   count: 2000, seed: 7319, targetDuration: 60, spacing: 0.13, thickness: 0.075,
-  gap: 1.46, rotationSpeed: 0.8465, rotationMode: 'spiral', ballRadius: 1.8,
+  gap: 2.07, rotationSpeed: 0.634, rotationMode: 'spiral', ballRadius: 1.8,
   initialSpeed: 1, gravity: 0, friction: 0, restitution: 0.999,
   minSpeed: 1, maxSpeed: 2500, hz: 120, finale: 0.75, bpm: 120
 };
@@ -151,14 +151,24 @@ function design(s:PhysicsSettings,attempt:number):Design {
   const rng=random(s.seed+attempt*10007);
   const {rings,gates}=makeLayout(s,rng);
   if (s.rotationMode==='spiral') {
-    // A continuous spiral ribbon with a staggered, toothed leading edge.
-    const phase=rng()*tau;
+    // Adjacent arcs share long channels. Each channel bends toward a seeded
+    // heading, independently of the previous bend's direction and width.
+    let start=rng()*tau, end=start, startWidth=1, endWidth=1;
+    let span=0, step=0;
     for(const ring of rings){
+      if(step===span){
+        start=end; startWidth=endWidth;
+        end=start+(rng()-.5)*2.1;
+        endWidth=.94+.48*rng();
+        span=110+Math.floor(rng()*190); step=0;
+      }
+      const u=step++/span, blend=u*u*(3-2*u);
       ring.radius=75+ring.id*s.spacing;
-      ring.angle=phase+ring.id*0.0055+(rng()-.5)*0.20+0.07*Math.sin(ring.id*.17);
+      ring.angle=start+(end-start)*blend+(rng()-.5)*.14;
+      ring.gap=clamp(s.gap*(startWidth+(endWidth-startWidth)*blend),.15,3.6);
       ring.speed=s.rotationSpeed*60/s.targetDuration;
     }
-    const heading=rng()*tau;
+    const heading=rings[0].angle+1.7+rng()*.4;
     const speed=clamp(535*(60/s.targetDuration)*s.initialSpeed*(1+.04*attempt),s.minSpeed,s.maxSpeed);
     return {rings,initial:{x:8,y:-6,vx:speed*Math.cos(heading),vy:speed*Math.sin(heading)},maxTime:Math.min(300,Math.max(12,s.targetDuration*2.2))};
   }
@@ -252,6 +262,23 @@ function run(s:PhysicsSettings,attempt:number):Timeline {
     if(end<=now)break;
     let left=end-now,elapsed=0;
     forces(p,s,left);
+    if(s.rotationMode==='spiral' && first<rings.length){
+      const wall=rings[first], radius=Math.hypot(p.x,p.y);
+      const clearance=wall.radius-radius;
+      const angle=Math.atan2(p.y,p.x);
+      const room=wall.gap/2-Math.abs(wrap(angle-ringAngle(wall,now)));
+      const outwardMotion=p.x*p.vx+p.y*p.vy>0;
+      const immersion=outwardMotion?clamp(1-clearance/(s.ballRadius*3),0,1)*clamp(room*wall.radius/s.ballRadius,0,1):0;
+      const cruise=Math.hypot(initial.vx,initial.vy);
+      const channelSpeed=Math.min(cruise,64*s.spacing*60/s.targetDuration*s.initialSpeed);
+      const target=cruise+(channelSpeed-cruise)*immersion;
+      const speed=Math.hypot(p.vx,p.vy);
+      if(speed>0){
+        const response=1-Math.exp(-left*(immersion>.1?80:7)*60/s.targetDuration);
+        const ratio=clamp(speed+(target-speed)*response,s.minSpeed,s.maxSpeed)/speed;
+        p.vx*=ratio; p.vy*=ratio;
+      }
+    }
     for(let iteration=0;left>epsilon && iteration<12;iteration++) {
       let collision:Contact|null=null,id=-1;
       const dist=Math.hypot(p.x,p.y),span=Math.hypot(p.vx,p.vy)*left+s.ballRadius+s.thickness/2+epsilon;

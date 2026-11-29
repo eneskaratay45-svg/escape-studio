@@ -68,3 +68,13 @@ describe('referans spiral temposu',()=>{
     expect(Math.abs(line.rings[1].angle-line.rings[0].angle)).toBeLessThan(.3);
   });
 });
+
+it('uzun geçitte topun hızını düşürür ve düzensiz, geniş açıklıklar üretir',()=>{
+  const line=simulate({});
+  const breaks=line.events.filter(event=>event.type==='break');
+  const transit=breaks[64].time-breaks[32].time;
+  expect(32/transit).toBeGreaterThan(45);
+  expect(32/transit).toBeLessThan(85);
+  const widths=line.rings.map(ring=>ring.gap);
+  expect(Math.max(...widths)-Math.min(...widths)).toBeGreaterThan(.2);
+});
