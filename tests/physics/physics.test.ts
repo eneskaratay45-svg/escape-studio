@@ -1,0 +1,57 @@
+import {describe,it,expect} from 'vitest';
+import {defaults,limits,simulate,sample,occlusionAt,sweepArc,validateSettings,type Ring} from '../../src/engine/physics/index';
+
+const ring:Ring={id:0,radius:75,thickness:1,angle:0,speed:0,gap:1,color:200,opacity:1,breakTime:Infinity};
+
+describe('Yay teması ve fiziksel kurtuluş',()=>{
+  it('yüksek hızlı top kapalı yayın iç kenarında durur ve içe doğru normal alır',()=>{
+    const hit=sweepArc({x:0,y:0,vx:-20000,vy:0},ring,2,0,0.01);
+    expect(hit?.time).toBeCloseTo(72.5/20000,8);
+    expect(hit?.nx).toBeCloseTo(1,7);
+  });
+  it('topun tamamı geçebildiğinde açıklıkta engel bulmaz',()=>{
+    expect(sweepArc({x:0,y:0,vx:20000,vy:0},ring,2,0,0.01)).toBeNull();
+  });
+  it('yalnız merkez sığdığında yayın yuvarlatılmış ucuna çarpar',()=>{
+    const angle=0.49;
+    expect(sweepArc({x:0,y:0,vx:20000*Math.cos(angle),vy:20000*Math.sin(angle)},ring,2,0,0.01)).not.toBeNull();
+  });
+  it('dönen açıklığın ucu duran topa çarpar',()=>{
+    expect(sweepArc({x:75,y:0,vx:0,vy:0},{...ring,speed:10},2,0,0.07)).not.toBeNull();
+  });
+  it('aynı seed ve ayarlarda bit dizileri ve olay zamanları birebir eşleşir',()=>{
+    const a=simulate({count:100,targetDuration:15}),b=simulate({count:100,targetDuration:15});
+    expect(a.events).toEqual(b.events);
+    expect(Buffer.compare(Buffer.from(a.samples.buffer),Buffer.from(b.samples.buffer))).toBe(0);
+  });
+  it.each([100,500,1000,2000,3000])('%i halkayı yalnız dış sınır aşıldığında bir kez kaldırır',count=>{
+    const line=simulate({count});
+    const broken=line.events.filter(e=>e.type==='break'),escaped=line.events.filter(e=>e.type==='escape');
+    expect(line.events.filter(e=>e.type==='bounce').length).toBeGreaterThan(0);
+    expect(escaped.length).toBe(1);
+    expect(broken.length).toBe(count);
+    expect(new Set(broken.map(e=>e.ring)).size).toBe(count);
+    expect(broken.every(e=>Math.abs(Math.hypot(e.x,e.y)-line.rings[e.ring].radius-defaults.thickness/2-defaults.ballRadius)<0.000001)).toBe(true);
+    expect(broken.every(e=>sample(line,e.time).remaining===count-e.ring-1)).toBe(true);
+    expect(line.duration).toBeCloseTo(escaped[0].time+defaults.finale,7);
+    expect(sample(line,line.duration+100).remaining).toBe(0);
+    expect(sample(line,0).remaining).toBe(count);
+  });
+  it('engellenme konuma duyarlıdır ve kurtuluş anında sıfırlanır',()=>{
+    const line=simulate({count:100});
+    expect(sample(line,0).occlusion).toBeGreaterThan(0.85);
+    expect(sample(line,line.escapeTime!).occlusion).toBe(0);
+    expect(occlusionAt(40,90,line.rings,3,0)).toBeGreaterThan(occlusionAt(83,90,line.rings,3,0));
+  });
+  it('süre dolduğunda kalan engelleri korur',()=>{
+    const line=simulate({maxSpeed:20,targetDuration:1,count:3000});
+    expect(line.escapeTime).toBeNull();
+    expect(line.events.some(e=>e.type==='escape')).toBe(false);
+    expect(sample(line,line.duration).remaining).toBeGreaterThan(0);
+  });
+  it('geçersiz fizik ayarlarını bildirir',()=>{
+    expect(()=>validateSettings({gap:limits.gap[0]-0.01})).toThrow();
+    expect(()=>validateSettings({thickness:defaults.spacing})).toThrow();
+  });
+});
+

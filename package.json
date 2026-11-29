@@ -1,0 +1,40 @@
+{
+  "name": "escape-studio",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@mediabunny/aac-encoder": "latest",
+    "clsx": "^2",
+    "fflate": "^0.8.2",
+    "lucide-react": "latest",
+    "mediabunny": "latest",
+    "next": "^16",
+    "react": "^19",
+    "react-dom": "^19",
+    "tailwind-merge": "^3",
+    "zustand": "^5"
+  },
+  "devDependencies": {
+    "@playwright/test": "latest",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "^16",
+    "fake-indexeddb": "^6.2.8",
+    "postcss": "^8",
+    "tailwindcss": "^4",
+    "typescript": "^5.9",
+    "vitest": "^4"
+  }
+}
