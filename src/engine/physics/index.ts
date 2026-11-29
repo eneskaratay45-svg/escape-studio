@@ -7,8 +7,8 @@ export interface PhysicsSettings {
 }
 export const defaults: PhysicsSettings = {
   count: 2000, seed: 7319, targetDuration: 60, spacing: 0.13, thickness: 0.075,
-  gap: 1.05, rotationSpeed: 0.32, rotationMode: 'spiral', ballRadius: 1.8,
-  initialSpeed: 1, gravity: 0, friction: 0, restitution: 0.98,
+  gap: 1.46, rotationSpeed: 0.8465, rotationMode: 'spiral', ballRadius: 1.8,
+  initialSpeed: 1, gravity: 0, friction: 0, restitution: 0.999,
   minSpeed: 1, maxSpeed: 2500, hz: 120, finale: 0.75, bpm: 120
 };
 type NumericKey = Exclude<keyof PhysicsSettings,'rotationMode'>;
@@ -150,6 +150,18 @@ interface Design {rings:Ring[]; initial:Particle; maxTime:number}
 function design(s:PhysicsSettings,attempt:number):Design {
   const rng=random(s.seed+attempt*10007);
   const {rings,gates}=makeLayout(s,rng);
+  if (s.rotationMode==='spiral') {
+    // A continuous spiral ribbon with a staggered, toothed leading edge.
+    const phase=rng()*tau;
+    for(const ring of rings){
+      ring.radius=75+ring.id*s.spacing;
+      ring.angle=phase+ring.id*0.0055+(rng()-.5)*0.20+0.07*Math.sin(ring.id*.17);
+      ring.speed=s.rotationSpeed*60/s.targetDuration;
+    }
+    const heading=rng()*tau;
+    const speed=clamp(535*(60/s.targetDuration)*s.initialSpeed*(1+.04*attempt),s.minSpeed,s.maxSpeed);
+    return {rings,initial:{x:8,y:-6,vx:speed*Math.cos(heading),vy:speed*Math.sin(heading)},maxTime:Math.min(300,Math.max(12,s.targetDuration*2.2))};
+  }
   const angle=rng()*tau,dir=angle+(0.40+0.22*rng())*(rng()>0.5?1:-1);
   const outer=rings.at(-1)!.radius;
   const path=outer-58+Array.from(gates).reduce((d,i)=>d+1.89*rings[i].radius,0);

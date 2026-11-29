@@ -55,3 +55,16 @@ describe('Yay teması ve fiziksel kurtuluş',()=>{
   });
 });
 
+
+describe('referans spiral temposu',()=>{
+  it('ilk geçişten önce seker ve varsayılan çekimi hedef süreye yakın bitirir',()=>{
+    const line=simulate({});
+    const first=line.events.find(e=>e.type==='break')!;
+    expect(first.time).toBeGreaterThan(1);
+    expect(first.time).toBeLessThan(4);
+    expect(line.events.filter(e=>e.type==='bounce').length).toBeGreaterThan(50);
+    expect(line.escapeTime).toBeGreaterThan(55);
+    expect(line.duration).toBeLessThan(66);
+    expect(Math.abs(line.rings[1].angle-line.rings[0].angle)).toBeLessThan(.3);
+  });
+});
