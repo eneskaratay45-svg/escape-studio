@@ -1,11 +1,11 @@
 'use client';
-import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
-import {Activity, AudioLines,Check,ChevronDown,CircleHelp,Clapperboard,Clock3,Download,Expand,FileAudio,Film,FolderOpen,HardDrive,Image as ImageIcon,Layers3,LoaderCircle,MonitorPlay,Music2,Orbit,Pause,Play,Plus,RotateCcw,Save,Settings2,Shuffle,SlidersHorizontal,Sparkles,Upload,Volume2,VolumeX,WandSparkles,X} from 'lucide-react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {Activity,CircleHelp,Clapperboard,Download,Expand,FileAudio,Film,FolderOpen,HardDrive,Image as ImageIcon,Layers3,LoaderCircle,MonitorPlay,Music2,Orbit,Pause,Play,RotateCcw,Save,Settings2,Shuffle,SlidersHorizontal,Upload,Volume2,VolumeX,WandSparkles,X} from 'lucide-react';
 import {defaults,presets,sample,type Timeline} from '../engine/physics';
 import {buildTimeline} from '../engine/physics/client';
-import {defaultAudio,energyAt,exportMp4,loadMusic,playMusic,probeCodecs,type Music} from '../engine/media';
+import {energyAt,exportMp4,loadMusic,playMusic,probeCodecs,type Music} from '../engine/media';
 import {drawScene,releaseScene} from '../engine/renderer/scene';
-import {selectTheme,themes} from '../engine/renderer/themes';
+import {selectTheme} from '../engine/renderer/themes';
 import {saveProject,listProjects,removeProject,readSettings,downloadSettings,downloadBlob,type Project} from '../lib/projects';
 import {zipVideos} from '../lib/batch';
 import {Advanced,parseSetup,type Setup} from '../components/studio/Advanced';
@@ -33,21 +33,22 @@ export default function Studio(){
  const pos=useRef(0),player=useRef<Awaited<ReturnType<typeof playMusic>>|null>(null),version=useRef(0),uploadId=useRef(0),abort=useRef<AbortController|null>(null),mediaRef=useRef<Result[]>([]),renderCanvas=useRef<HTMLCanvasElement|OffscreenCanvas|null>(null);
  const score=useMemo(()=>track?scoreFor(track):null,[track]);
  const actualPhysics=useMemo(()=>{const span=music?Math.max(.1,(s.audio.end||music.buffer.duration)-s.audio.start):60;return {...s.physics,bpm:music?.analysis.bpm||s.physics.bpm,targetDuration:s.autoDuration?Math.min(120,Math.max(1,span)):music&&s.audio.ending==='shorten'?Math.min(s.physics.targetDuration,span):s.physics.targetDuration};},[s.physics,s.autoDuration,s.audio.start,s.audio.end,s.audio.ending,music]);
- function stop(){version.current++;player.current?.stop();player.current=null;setPlaying(false);}
- function seek(t:number){stop();pos.current=t;setTime(t);}
+ const stop=useCallback(()=>{version.current++;player.current?.stop();player.current=null;setPlaying(false);},[]);
+ const seek=useCallback((t:number)=>{stop();pos.current=t;setTime(t);},[stop]);
  function update(next:Setup){if(music && (next.audio.end||music.buffer.duration)-next.audio.start<.05){setError('Seçilen müzik aralığı en az 0,05 saniye olmalıdır.');return;}stop();setS(next);setPresetName('');}
- useEffect(()=>{const ctl=new AbortController();setWorking(true);setTrack(null);setError('');seek(0);
- buildTimeline(actualPhysics,ctl.signal).then(next=>{if(ctl.signal.aborted)return;setTrack(next);setWorking(false);if(next.escapeTime===null)setError('Bu ayarlarda top süre sınırı içinde kurtulamadı. Bir varyasyon veya farklı fizik ayarları deneyin.');}).catch(e=>{if(!ctl.signal.aborted){setWorking(false);setError(formatError(e));}});return()=>ctl.abort();},[actualPhysics]);
- useEffect(()=>{let current=true;setCaps(null);Promise.all([probeCodecs(s.width,height(s.width),s.fps,s.quality*1e6),probeCodecs(2160,3840,s.fps,s.quality*1e6)]).then(([c,k])=>{if(current){setCaps(c);setFourK(k.video&&k.audio);}}).catch(()=>{if(current){setCaps({audio:false,video:false});setFourK(false);}});return()=>{current=false;};},[s.width,s.fps,s.quality]);
+ useEffect(()=>{const ctl=new AbortController();queueMicrotask(()=>{if(!ctl.signal.aborted){setWorking(true);setTrack(null);setError('');seek(0);}});
+ buildTimeline(actualPhysics,ctl.signal).then(next=>{if(ctl.signal.aborted)return;setTrack(next);setWorking(false);if(next.escapeTime===null)setError('Bu ayarlarda top süre sınırı içinde kurtulamadı. Bir varyasyon veya farklı fizik ayarları deneyin.');}).catch(e=>{if(!ctl.signal.aborted){setWorking(false);setError(formatError(e));}});return()=>ctl.abort();},[actualPhysics,seek]);
+ useEffect(()=>{let current=true;queueMicrotask(()=>{if(current)setCaps(null)});Promise.all([probeCodecs(s.width,height(s.width),s.fps,s.quality*1e6),probeCodecs(2160,3840,s.fps,s.quality*1e6)]).then(([c,k])=>{if(current){setCaps(c);setFourK(k.video&&k.audio);}}).catch(()=>{if(current){setCaps({audio:false,video:false});setFourK(false);}});return()=>{current=false;};},[s.width,s.fps,s.quality]);
  useEffect(()=>{const c=canvas.current;return()=>{player.current?.stop();abort.current?.abort();mediaRef.current.forEach(r=>URL.revokeObjectURL(r.url));if(c)releaseScene(c);};},[]);
  useEffect(()=>{if(!dialog)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setDialog('')};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[dialog]);
+ const pausedTime=playing?0:time;
  useEffect(()=>{if(!track||!canvas.current)return;let id=0,last=0;const c=canvas.current,begin=performance.now(),offset=pos.current;let previewWidth=540,slow=0;
  const paint=(now:number)=>{const t=playing?Math.min(track.duration,player.current?.time()??(offset+(now-begin)/1000)):pos.current;pos.current=t;
  const start=performance.now();if(c.width!==previewWidth){c.width=previewWidth;c.height=height(previewWidth);}drawScene(c,track,t,s.visual,music?energyAt(music,s.audio,t):0);
  if(playing&&performance.now()-start>24&&++slow>6)previewWidth=360;
  if(playing&&t>=track.duration-.0001){setTime(track.duration);stop();return;}if(playing){if(now-last>85){setTime(t);last=now;}id=requestAnimationFrame(paint);}};
- paint(begin);return()=>cancelAnimationFrame(id);},[track,s.visual,s.audio,music,playing,playing?0:time]);
- useEffect(()=>{const changed=()=>{if(document.hidden)stop()};document.addEventListener('visibilitychange',changed);return()=>document.removeEventListener('visibilitychange',changed)},[]);
+ paint(begin);return()=>cancelAnimationFrame(id);},[track,s.visual,s.audio,music,playing,pausedTime,stop]);
+ useEffect(()=>{const changed=()=>{if(document.hidden)stop()};document.addEventListener('visibilitychange',changed);return()=>document.removeEventListener('visibilitychange',changed)},[stop]);
  async function play(){if(playing){stop();return;}if(!track||!score)return;if(pos.current>=track.duration-.01){pos.current=0;setTime(0);}const serial=++version.current;
  try{if(music){const session=await playMusic(music,s.audio,score,pos.current);if(serial!==version.current){session.stop();return;}player.current=session;session.mute(muted);}setPlaying(true);}catch(e){setError(formatError(e));}}
  function toggleMute(){setMuted(!muted);player.current?.mute(!muted);}
