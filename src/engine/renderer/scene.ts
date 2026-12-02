@@ -63,9 +63,10 @@ export function drawScene(canvas:Surface,tl:Timeline,t:number,v:VisualSettings,e
  const ctx=canvas.getContext('2d',{alpha:false}) as Brush|null;if(!ctx)return;
  const w=canvas.width,h=canvas.height,state=sample(tl,t),r=Math.hypot(state.x,state.y);
  const outer=tl.outerRadius,first=tl.rings[0].radius, progress=t/Math.max(.01,tl.duration);
- const spiral=tl.settings.rotationMode==="spiral";
+ const irregular=tl.settings.rotationMode==="irregular";
+ const dense=irregular||tl.settings.rotationMode==="spiral";
  const frontier=tl.rings[Math.min(tl.rings.length-1,tl.rings.length-state.remaining)].radius;
- let scale=spiral?w*.231/frontier:w/(2*Math.max(first*2.15,r*1.18)); let cx=w/2,cy=h/2;
+ let scale=dense?w*.231/frontier:w/(2*Math.max(first*2.15,r*1.18)); let cx=w/2,cy=h/2;
  switch(v.camera){
   case 'Sabit merkez':scale=w/(2.15*outer);break;
   case 'Top takibi':cx-=state.x*scale*.35;cy-=state.y*scale*.35;break;
@@ -81,21 +82,29 @@ export function drawScene(canvas:Surface,tl:Timeline,t:number,v:VisualSettings,e
  if(!renderers.has(canvas))renderers.set(canvas,createGPU(canvas));const gpu=renderers.get(canvas);
  if(gpu&&(gpu.surface.width!==w||gpu.surface.height!==h)){gpu.surface.width=w;gpu.surface.height=h;}
  let n=0,lastRadius=-Infinity;
- const minDistance=Math.max(.65,w/(spiral?920:360)),maxRadius=Math.hypot(Math.max(cx,w-cx),Math.max(cy,h-cy));
+ const minDistance=Math.max(.65,w/(dense?920:360)),maxRadius=Math.hypot(Math.max(cx,w-cx),Math.max(cy,h-cy));
  for(const ring of tl.rings){
-  const displayRadius=spiral?frontier+(ring.radius-frontier)*3:ring.radius;
+  const displayRadius=dense?frontier+(ring.radius-frontier)*3:ring.radius;
   const rr=displayRadius*scale;
   if(rr>maxRadius+2)break;
   if(ring.breakTime<=t||rr-lastRadius<minDistance)continue;
   lastRadius=rr;
-  const width=Math.max(ring.thickness,minDistance*(spiral?.94:.60)/scale);
+  const width=Math.max(ring.thickness,minDistance*(dense?.94:.60)/scale);
   const a=ringAngle(ring,t),opacity=Math.min(1,.55+.25*(.5+.5*Math.sin(ring.id*.12))+.17*v.bloom+.05*energy);
   if(gpu){const k=n++*6;const d=gpu.data;d[k]=displayRadius;d[k+1]=width;d[k+2]=a;d[k+3]=ring.gap;d[k+4]=ring.id;d[k+5]=opacity}
   else{ctx.globalAlpha=opacity;ctx.strokeStyle=ring.id%7<2?v.light:v.ring;ctx.lineWidth=width*scale;ctx.beginPath();ctx.arc(cx,cy,rr,a+ring.gap/2,a+TAU-ring.gap/2);ctx.stroke();}
  }
  ctx.globalAlpha=1;
  if(gpu){const {gl,uniforms:u}=gpu;gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform4f(u.view,cx,cy,scale,0);gl.uniform2f(u.size,w,h);gl.uniform3fv(u.base,rgb(v.ring));gl.uniform3fv(u.light,rgb(v.light));gl.uniform1f(u.rainbow,Number(v.theme===6));gl.uniform1f(u.energy,v.beat?energy:0);gl.bindBuffer(gl.ARRAY_BUFFER,gpu.buffer);gl.bufferData(gl.ARRAY_BUFFER,gpu.data.subarray(0,n*6),gl.DYNAMIC_DRAW);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,(gpu.segments+1)*2,n);ctx.drawImage(gpu.surface,0,0);}
- const radius=spiral?Math.max(w*.007,tl.ballRadius*scale):Math.max(w*.011,tl.ballRadius*scale);
+ if(irregular&&state.remaining>0&&state.remaining<tl.rings.length&&v.bloom>0){
+  const next=tl.rings[tl.rings.length-state.remaining],last=tl.rings[next.id-1];
+  const flash=Math.exp(-(t-last.breakTime)*6);
+  const angle=ringAngle(next,t);
+  ctx.save();ctx.globalAlpha=flash*v.bloom;ctx.shadowBlur=w*.025;ctx.shadowColor=v.light;
+  ctx.strokeStyle=v.light;ctx.lineWidth=w*.003;ctx.beginPath();
+  ctx.arc(cx,cy,next.radius*scale,angle+next.gap/2,angle+TAU-next.gap/2);ctx.stroke();ctx.restore();
+ }
+ const radius=dense?Math.max(w*.007,tl.ballRadius*scale):Math.max(w*.011,tl.ballRadius*scale);
  if(v.trail&&t>0){for(let i=12;i>0;i--){const prev=sample(tl,Math.max(0,t-i*.012*v.trail));ctx.globalAlpha=(1-i/13)*.36;bead(ctx,cx+prev.x*scale,cy+prev.y*scale,radius*(1-i/16),v.ball);}ctx.globalAlpha=1;}
  const escaped=tl.escapeTime!==null&&t>=tl.escapeTime;
  if(v.particles>0){
@@ -109,7 +118,7 @@ export function drawScene(canvas:Surface,tl:Timeline,t:number,v:VisualSettings,e
  ctx.shadowColor=v.ball;ctx.shadowBlur=w*.032*v.glow;bead(ctx,px,py,radius*1.16,v.ball);ctx.shadowBlur=0;bead(ctx,px-radius*.15,py-radius*.19,radius*.55,'#fff5d4');
  if(v.counter!=='Kapalı'){
   const text=escaped&&v.finalText?v.finalText:v.counter==='İlerleme yüzdesi'?Math.round((1-state.remaining/tl.rings.length)*100)+'%':String(state.remaining);
-  const size=w*(text.length>5?.085:spiral?.105:.133)*(v.counter==='Animasyonlu'&&t>0?1+.012*Math.sin(t*7):1);
+  const size=w*(text.length>5?.085:dense?.105:.133)*(v.counter==='Animasyonlu'&&t>0?1+.012*Math.sin(t*7):1);
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 '+size+'px '+(v.counter==='Dijital'?'monospace':'Arial, sans-serif');
   ctx.fillStyle='#f3f6ff';if(v.counter==='Neon'){ctx.shadowColor=v.light;ctx.shadowBlur=w*.025;}ctx.fillText(text,w/2,h/2,w*.74);ctx.shadowBlur=0;
  }

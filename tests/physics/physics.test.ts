@@ -56,9 +56,9 @@ describe('Yay teması ve fiziksel kurtuluş',()=>{
 });
 
 
-describe('referans spiral temposu',()=>{
+describe('spiral temposu',()=>{
   it('ilk geçişten önce seker ve varsayılan çekimi hedef süreye yakın bitirir',()=>{
-    const line=simulate({});
+    const line=simulate({rotationMode:'spiral'});
     const first=line.events.find(e=>e.type==='break')!;
     expect(first.time).toBeGreaterThan(1);
     expect(first.time).toBeLessThan(4);
@@ -70,11 +70,26 @@ describe('referans spiral temposu',()=>{
 });
 
 it('uzun geçitte topun hızını düşürür ve düzensiz, geniş açıklıklar üretir',()=>{
-  const line=simulate({});
+  const line=simulate({rotationMode:'spiral'});
   const breaks=line.events.filter(event=>event.type==='break');
   const transit=breaks[64].time-breaks[32].time;
   expect(32/transit).toBeGreaterThan(45);
   expect(32/transit).toBeLessThan(85);
   const widths=line.rings.map(ring=>ring.gap);
   expect(Math.max(...widths)-Math.min(...widths)).toBeGreaterThan(.2);
+});
+
+it('varsayılan çekimde sektikten sonra farklı yönlerde düzensiz açıklıklardan geçer',()=>{
+  const line=simulate();
+  const first=line.events.find(event=>event.type==='break')!;
+  expect(line.settings.rotationMode).toBe('irregular');
+  expect(first.time).toBeGreaterThan(1.5);
+  expect(first.time).toBeLessThan(3.5);
+  expect(line.events.filter(event=>event.type==='bounce'&&event.time<first.time).length).toBeGreaterThan(3);
+  expect(line.duration).toBeGreaterThan(50);
+  expect(line.duration).toBeLessThan(70);
+  const shifts=line.rings.slice(1).map((ring,i)=>ring.angle-line.rings[i].angle);
+  expect(shifts.some(shift=>shift>1)).toBe(true);
+  expect(shifts.some(shift=>shift< -1)).toBe(true);
+  expect(Math.max(...line.rings.map(ring=>ring.gap))-Math.min(...line.rings.map(ring=>ring.gap))).toBeGreaterThan(1);
 });

@@ -1,4 +1,4 @@
-export type RotationMode = 'clockwise' | 'counterclockwise' | 'alternating' | 'wave' | 'random' | 'spiral' | 'beat';
+export type RotationMode = 'clockwise' | 'counterclockwise' | 'alternating' | 'wave' | 'random' | 'spiral' | 'irregular' | 'beat';
 export interface PhysicsSettings {
   count: number; seed: number; targetDuration: number; spacing: number; thickness: number;
   gap: number; rotationSpeed: number; rotationMode: RotationMode; ballRadius: number;
@@ -7,7 +7,7 @@ export interface PhysicsSettings {
 }
 export const defaults: PhysicsSettings = {
   count: 2000, seed: 7319, targetDuration: 60, spacing: 0.13, thickness: 0.075,
-  gap: 2.07, rotationSpeed: 0.634, rotationMode: 'spiral', ballRadius: 1.8,
+  gap: 2.07, rotationSpeed: 0.634, rotationMode: 'irregular', ballRadius: 1.8,
   initialSpeed: 1, gravity: 0, friction: 0, restitution: 0.999,
   minSpeed: 1, maxSpeed: 2500, hz: 120, finale: 0.75, bpm: 120
 };
@@ -35,7 +35,7 @@ export function validateSettings(input: Partial<PhysicsSettings>): PhysicsSettin
   if (!Number.isInteger(s.count) || !Number.isInteger(s.seed) || ![120,240].includes(s.hz))
     throw new Error('Halka sayısı ve seed tam sayı, fizik hızı 120 veya 240 Hz olmalıdır.');
   if (s.thickness>=s.spacing || s.minSpeed>s.maxSpeed) throw new Error('Halka kalınlığı aralıktan küçük olmalı ve hız sınırları uyumlu olmalıdır.');
-  if (!['clockwise','counterclockwise','alternating','wave','random','spiral','beat'].includes(s.rotationMode))
+  if (!['clockwise','counterclockwise','alternating','wave','random','spiral','irregular','beat'].includes(s.rotationMode))
     throw new Error('Dönüş modu geçersiz.');
   return s;
 }
@@ -65,6 +65,7 @@ function rotation(s:PhysicsSettings,i:number,jitter:number) {
     case 'wave':return s.rotationSpeed*Math.cos(tau*p);
     case 'random':return s.rotationSpeed*(2*jitter-1);
     case 'beat':return s.rotationSpeed*s.bpm/120*(0.7+0.3*Math.sin(p*tau));
+    case 'irregular':return s.rotationSpeed;
     case 'spiral':return s.rotationSpeed*(0.6+0.4*p);
   }
 }
@@ -147,9 +148,50 @@ function makeLayout(s:PhysicsSettings,rng:()=>number) {
   return {rings,gates};
 }
 interface Design {rings:Ring[]; initial:Particle; maxTime:number}
+function irregularDesign(s:PhysicsSettings,rings:Ring[],rng:()=>number):Design {
+  const tempo=60/s.targetDuration;
+  const bandSize=Math.max(12,Math.round(s.count/10));
+  const launch=rng()*tau;
+  const offset=18;
+  const speed=clamp(560*tempo*s.initialSpeed,s.minSpeed,s.maxSpeed);
+  // Phase the first opening against a trial chord so the shot begins with several rebounds.
+  const wallRadius=75-s.ballRadius-s.thickness/2;
+  const halfChord=Math.sqrt(wallRadius**2-offset**2);
+  const bounces=Math.max(1,Math.round((2.25/tempo*speed/halfChord-1)/2));
+  const arrival=(2*bounces+1)*halfChord/speed;
+  const hitAngle=launch+Math.asin(offset/wallRadius)-bounces*2*Math.acos(offset/wallRadius);
+  let heading=hitAngle-s.rotationSpeed*tempo*arrival, start=0, length=0, width=1, curl=0;
+  let radius=75;
+  for (const ring of rings) {
+    if (ring.id===start+length) {
+      start=ring.id;
+      length=Math.round(bandSize*(.55+1.05*rng()));
+      if (start>0) {
+        heading+=(rng()<.5?-1:1)*(.8+1.65*rng());
+        radius+=2*s.ballRadius+s.thickness;
+      }
+      width=.53+.62*rng();
+      curl=(rng()-.5)*.9;
+    }
+    const progress=(ring.id-start)/length;
+    const entrance=start===0 ? .22+.78*Math.min(1,progress*6) : 1;
+    const left=(rng()-.5)*.36*entrance;
+    const right=(rng()-.5)*.36*entrance;
+    ring.radius=radius;
+    radius+=s.spacing;
+    ring.angle=heading+curl*Math.sin(Math.PI*progress)+(left+right)/2;
+    ring.gap=clamp(s.gap*width*entrance+right-left,.15,3.6);
+    ring.speed=s.rotationSpeed*tempo;
+  }
+  const initial={x:-offset*Math.sin(launch),y:offset*Math.cos(launch),
+    vx:speed*Math.cos(launch),vy:speed*Math.sin(launch)};
+  return {rings,initial,maxTime:Math.min(300,Math.max(12,s.targetDuration*2.2))};
+}
+
 function design(s:PhysicsSettings,attempt:number):Design {
   const rng=random(s.seed+attempt*10007);
   const {rings,gates}=makeLayout(s,rng);
+  if (s.rotationMode==='irregular') return irregularDesign(s,rings,rng);
   if (s.rotationMode==='spiral') {
     // Adjacent arcs share long channels. Each channel bends toward a seeded
     // heading, independently of the previous bend's direction and width.
@@ -262,15 +304,17 @@ function run(s:PhysicsSettings,attempt:number):Timeline {
     if(end<=now)break;
     let left=end-now,elapsed=0;
     forces(p,s,left);
-    if(s.rotationMode==='spiral' && first<rings.length){
+    if((s.rotationMode==='spiral' || s.rotationMode==='irregular') && first<rings.length){
       const wall=rings[first], radius=Math.hypot(p.x,p.y);
       const clearance=wall.radius-radius;
       const angle=Math.atan2(p.y,p.x);
       const room=wall.gap/2-Math.abs(wrap(angle-ringAngle(wall,now)));
       const outwardMotion=p.x*p.vx+p.y*p.vy>0;
       const immersion=outwardMotion?clamp(1-clearance/(s.ballRadius*3),0,1)*clamp(room*wall.radius/s.ballRadius,0,1):0;
-      const cruise=Math.hypot(initial.vx,initial.vy);
-      const channelSpeed=Math.min(cruise,64*s.spacing*60/s.targetDuration*s.initialSpeed);
+      const irregular=s.rotationMode==='irregular';
+      const cruise=Math.hypot(initial.vx,initial.vy)*(irregular?1+.65*(wall.radius/rings[0].radius-1):1);
+      const ringsPerSecond=irregular?1.82*s.count/s.targetDuration:64*60/s.targetDuration;
+      const channelSpeed=Math.min(cruise,ringsPerSecond*s.spacing*s.initialSpeed);
       const target=cruise+(channelSpeed-cruise)*immersion;
       const speed=Math.hypot(p.vx,p.vy);
       if(speed>0){
